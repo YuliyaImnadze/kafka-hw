@@ -1,37 +1,40 @@
 package com.example.kafkahw.producer;
 
-public class ProducerApp {
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.clients.producer.RecordMetadata;
+import java.util.Properties;
+import java.util.Random;
+import java.util.concurrent.Future;
+
+public class FruitProducer {
+    private static final String TOPIC = "test-topic";
     private static final String[] FRUITS = {
-            "apple", "banana", "orange", "grape", "pear", "kiwi", "mango", "peach", "plum", "cherry"
+            "Apple", "Banana", "Orange", "Mango", "Grape"
     };
 
-    public static void main(String[] args) {
-        String bootstrap = System.getenv().getOrDefault("KAFKA_BOOTSTRAP", "localhost:9092");
-        String topic = System.getenv().getOrDefault("KAFKA_TOPIC", "test-topic");
+    public static void main(String[] args) throws Exception {
+        Properties props = new Properties();
+        props.put("bootstrap.servers", "localhost:9092");
+        props.put("key.serializer",
+                "org.apache.kafka.common.serialization.StringSerializer");
+        props.put("value.serializer",
+                "org.apache.kafka.common.serialization.StringSerializer");
 
-        Map<String, Object> props = Map.of(
-                ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrap,
-                ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName(),
-                ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName(),
-                ProducerConfig.ACKS_CONFIG, "all",
-                ProducerConfig.LINGER_MS_CONFIG, 0
-        );
-
-        try (KafkaProducer<String, String> producer = new KafkaProducer<>(props)) {
+        try (var producer = new KafkaProducer<String, String>(props)) {
             Random rnd = new Random();
-            for (int i = 1; i <= 10; i++) {
+            for (int i = 0; i < 10; i++) {
                 String fruit = FRUITS[rnd.nextInt(FRUITS.length)];
-                ProducerRecord<String, String> record = new ProducerRecord<>(topic, fruit);
-                producer.send(record, (meta, ex) -> {
-                    if (ex != null) {
-                        System.err.println("Send failed: " + ex.getMessage());
-                    } else {
-                        System.out.printf("Sent '%s' to %s-%d@%d%n",
-                                fruit, meta.topic(), meta.partition(), meta.offset());
-                    }
-                });
+                ProducerRecord<String, String> record =
+                        new ProducerRecord<>(TOPIC, Integer.toString(i), fruit);
+                Future<RecordMetadata> future = producer.send(record);
+                RecordMetadata md = future.get();
+                System.out.printf("Sent record(key=%s value=%s) " +
+                                "to partition %d offset %d%n",
+                        record.key(), record.value(),
+                        md.partition(), md.offset());
+                Thread.sleep(500);
             }
-            producer.flush();
         }
     }
 }
